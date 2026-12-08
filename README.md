@@ -4,12 +4,13 @@
   <a href="#citation"><img src="https://img.shields.io/badge/Conference-WWW%202026-8A2BE2" alt="Conference: WWW 2026"></a>
   <a href="https://dl.acm.org/doi/10.1145/3774904.3792726"><img src="https://img.shields.io/badge/Paper-ACM%20DL-blue" alt="Paper: ACM Digital Library"></a>
   <a href="https://drive.google.com/file/d/1UVc0MQaCT1YS89VlPMcL9fY7av-9Di8D/view?usp=sharing"><img src="https://img.shields.io/badge/Dataset-Google%20Drive-green" alt="CFVBench video dataset on Google Drive"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-orange" alt="License: Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code%20License-Apache%202.0-orange" alt="Code License: Apache 2.0"></a>
+  <a href="#license--terms-of-use"><img src="https://img.shields.io/badge/Data%20License-CC%20BY%204.0-lightgrey" alt="Data License: CC BY 4.0"></a>
 </p>
 
 ## Overview
 
-CFVBENCH is a a large-scale, manually verified benchmark constructed from 599 publicly available videos, yielding 5,363 open-ended QA pairs. CFVBench spans high-density domains such as chart-heavy reports, news broadcasts, and software tutorials, requiring models to retrieve and reason over long temporal video spans while maintaining fine-grained multimodal information.
+CFVBench is a large-scale, manually verified benchmark constructed from 599 publicly available videos, yielding 5,363 open-ended QA pairs. CFVBench spans high-density domains such as chart-heavy reports, news broadcasts, and software tutorials, requiring models to retrieve and reason over long temporal video spans while maintaining fine-grained multimodal information.
 
 Adaptive Visual Refinement (AVR) is a plug-and-play framework that adaptively increases frame sampling density and selectively invokes external tools when necessary. 
 
@@ -52,24 +53,9 @@ CFVBENCH/
 
 ## License & Terms of Use
 
-The repository code is licensed under [Apache-2.0](LICENSE).
-
-The CFVBench dataset is distributed with a strict distinction between the annotations provided by the authors and the raw video content collected from public sources.
-
-1\. Annotations License
-
-The annotations, question-answer pairs, and structured metadata created by the authors are licensed under the **[Creative Commons Attribution 4.0 International License (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)**.
-
-2\. Video Data Usage
-
-The raw video files are collected from public sources (YouTube). The authors **do not** own the copyright to these videos. Access to this data is provided strictly for **non-commercial academic research** under the legal principles of **Fair Use** (e.g., for technical algorithm training and visual analysis).
-
-By downloading or using this dataset, you acknowledge and agree to the following terms:
-
-  * **Academic Use Only:** This dataset is strictly intended for research and educational purposes.
-  * **Non-Commercial:** Any commercial use, redistribution for profit, or utilization beyond the scope of research is strictly prohibited.
-  * **No Redistribution:** You are prohibited from re-hosting or redistributing the raw video files publicly.
-  * **Liability:** The user assumes full responsibility for any consequences arising from the use of this dataset. The authors and their affiliated institutions bear no liability for misuse.
+- **Code**: Licensed under [Apache-2.0](LICENSE).
+- **Annotations**: All author-created QA pairs, keypoints, and metadata are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Raw Videos**: Collected from public YouTube sources; the authors do **not** own video copyrights. Provided strictly for **non-commercial academic research** under Fair Use. By downloading or using the dataset, you agree to: (1) academic/educational use only, (2) no commercial use, (3) no public re-hosting or redistribution of raw videos, and (4) full user responsibility (no author/institution liability).
 
 > **Disclaimer:** The content, views, and opinions expressed within the raw videos belong solely to the original creators and do not reflect the views, positions, or ideologies of the CFVBench authors.
 
@@ -136,9 +122,11 @@ To set up the environment, you can use the provided `environment.yml` file.
 
 ## Evaluation
 
-Evaluate generated answers with the structured LLM judge or the local CPU matcher. The judge returns a decision and supporting evidence for each reference keypoint. The matcher scores evidence in sentence windows, fixing the old `length_diff` false negatives when a detailed answer contains a short reference fact.
+Evaluate predicted answers using either the **Structured LLM Judge** (recommended) or the **CPU Heuristic Matcher** (`videorag/evaluate/evaluate.py`). The judge returns per-keypoint decisions with supporting evidence, and the matcher scores evidence in sentence windows to avoid false negatives on detailed answers.
 
-The CLI accepts a JSON object or array with `question` and `answer` fields. Include `keypoints` as an object with `video` and `text` arrays to supply references directly. You can also include `reference_answer` for optional answer-similarity metrics.
+### Input Format
+
+Pass a JSON file (single object or list) or a directory of JSON files via `--predictions`. Each entry requires `question` and `answer` (with optional inline `keypoints` and `reference_answer`):
 
 ```json
 [
@@ -150,7 +138,7 @@ The CLI accepts a JSON object or array with `question` and `answer` fields. Incl
 ]
 ```
 
-For predictions without inline keypoints, the evaluator looks up the question in `Bench/`. Use `--bench` to select another annotation directory. Include `video_name` (or `video_id`) and `source_file` when needed to disambiguate a repeated question. List-form references in `vsingleQA.json` are treated as video references. Other list-form references are treated as text.
+If `keypoints` is omitted, the evaluator looks up references in `Bench/` (configurable via `--bench`; include `video_name`/`video_id` and `source_file` to disambiguate repeated questions). List-form references in `vsingleQA.json` are treated as video keypoints; other list-form references are treated as text.
 
 ### Structured LLM judge
 
@@ -179,7 +167,7 @@ Use `--predictions` with a directory to score JSON files recursively. The CLI de
 
 ## Citation
 
-If you find CFVBench or AVR useful in your research, please cite our paper:
+If you find CFVBench useful, please cite our paper:
 
 ```bibtex
 @inproceedings{wei2026cfvbench,
