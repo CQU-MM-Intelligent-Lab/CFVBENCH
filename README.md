@@ -12,7 +12,10 @@
 
 CFVBench is a large-scale, manually verified benchmark constructed from 599 publicly available videos, yielding 5,363 open-ended QA pairs. CFVBench spans high-density domains such as chart-heavy reports, news broadcasts, and software tutorials, requiring models to retrieve and reason over long temporal video spans while maintaining fine-grained multimodal information.
 
-Adaptive Visual Refinement (AVR) is a plug-and-play framework that adaptively increases frame sampling density and selectively invokes external tools when necessary. 
+Adaptive Visual Refinement (AVR) is a plug-and-play framework that adaptively increases frame sampling density and selectively invokes external tools when necessary.
+
+> [!TIP]
+> **Recommended Successor Framework:** For new projects and stronger fine-grained video understanding, we recommend using our next-generation tool-augmented video agent framework **[ReTool-Video](https://github.com/bluuueheart/ReTool-Video)** in place of AVR.
 
 ## Repository Structure
 
@@ -152,7 +155,7 @@ python -m videorag.evaluate.evaluate --predictions predictions.json \
 
 For other OpenAI-compatible servers, supply the server URL and served model ID. Judgments are cached by endpoint, model, prompt, and input. Use `--prompt` for a custom prompt and a fresh `--cache-dir` when changing the model behind a stable served ID. The judge sends the question, answer, and reference keypoints to the configured endpoint.
 
-### CPU heuristic matcher
+### Heuristic matcher
 
 Install `sentence-transformers` with CPU PyTorch and make the all-MiniLM-L6-v2 weights available locally. Pass a local weights directory or a model ID already in the Hugging Face cache. The default model ID is `sentence-transformers/all-MiniLM-L6-v2`.
 
