@@ -1,9 +1,10 @@
 # CFVBench: A Comprehensive Video Benchmark for Fine-grained Multimodal Retrieval-Augmented Generation
 
 <p align="center">
-  <a href="https://doi.org/10.1145/3774904.3792726"><img src="https://img.shields.io/badge/Conference-WWW%202026-blue" alt="Conference: WWW 2026"></a>
+  <a href="#citation"><img src="https://img.shields.io/badge/Conference-WWW%202026-8A2BE2" alt="Conference: WWW 2026"></a>
+  <a href="https://dl.acm.org/doi/10.1145/3774904.3792726"><img src="https://img.shields.io/badge/Paper-ACM%20DL-blue" alt="Paper: ACM Digital Library"></a>
   <a href="https://drive.google.com/file/d/1UVc0MQaCT1YS89VlPMcL9fY7av-9Di8D/view?usp=sharing"><img src="https://img.shields.io/badge/Dataset-Google%20Drive-green" alt="CFVBench video dataset on Google Drive"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Code%20license-Apache--2.0-orange" alt="Code license: Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-orange" alt="License: Apache 2.0"></a>
 </p>
 
 ## Overview
@@ -175,3 +176,17 @@ python -m videorag.evaluate.evaluate --predictions predictions.json \
 Add `--embedding-model` to the judge command to include matcher diagnostics alongside the structured judgment. Both modes report per-reference decisions and recall. The structured judge also reports claim count, precision, F1, and Likert ratings. Heuristic-only scores use JSON `null` for judge-derived metrics. Install `rouge-score` to also compute ROUGE-L when reference answers are available.
 
 Use `--predictions` with a directory to score JSON files recursively. The CLI defaults to `videorag-workdir/results` for predictions and mirrors directory results under `videorag-workdir/evaluated` unless you specify `--output`. For a single file, omit `--output` to print the scored JSON. The inline AVR evaluation uses the same scorer. Configure it with `CFVBENCH_JUDGE_MODEL`, `CFVBENCH_BASE_URL`, `CFVBENCH_CACHE_DIR`, and `OPENAI_API_KEY` for the judge, or `CFVBENCH_EMBEDDING_MODEL` for the local matcher.
+
+## Citation
+
+If you find CFVBench or AVR useful in your research, please cite our paper:
+
+```bibtex
+@inproceedings{wei2026cfvbench,
+  title={Cfvbench: A comprehensive video benchmark for fine-grained multimodal retrieval-augmented generation},
+  author={Wei, Kaiwen and Liu, Xiao and Zhang, Jie and Wang, Zijian and Liu, Ruida and Yang, Yuming and Xiao, Xin and Sun, Xiao and Zeng, Haoyang and Pan, Changzai and others},
+  booktitle={Proceedings of the ACM Web Conference 2026},
+  pages={2501--2512},
+  year={2026}
+}
+```
