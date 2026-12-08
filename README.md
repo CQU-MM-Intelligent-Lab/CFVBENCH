@@ -4,8 +4,7 @@
   <a href="#citation"><img src="https://img.shields.io/badge/Conference-WWW%202026-8A2BE2" alt="Conference: WWW 2026"></a>
   <a href="https://dl.acm.org/doi/10.1145/3774904.3792726"><img src="https://img.shields.io/badge/Paper-ACM%20DL-blue" alt="Paper: ACM Digital Library"></a>
   <a href="https://drive.google.com/file/d/1UVc0MQaCT1YS89VlPMcL9fY7av-9Di8D/view?usp=sharing"><img src="https://img.shields.io/badge/Dataset-Google%20Drive-green" alt="CFVBench video dataset on Google Drive"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Code%20License-Apache%202.0-orange" alt="Code License: Apache 2.0"></a>
-  <a href="#license--terms-of-use"><img src="https://img.shields.io/badge/Data%20License-CC%20BY%204.0-lightgrey" alt="Data License: CC BY 4.0"></a>
+  <a href="#license--terms-of-use"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20CC%20BY%204.0-orange" alt="License: Apache-2.0 / CC BY 4.0"></a>
 </p>
 
 ## Overview
