@@ -1,120 +1,155 @@
+"""CPU-only windowed keypoint matching for CFVBench."""
+from collections.abc import Mapping, Sequence
+from decimal import Decimal
+from functools import lru_cache
+from itertools import chain
 import os
+from pathlib import Path
 import re
-from typing import Any, Dict, List, Optional, Tuple
+import unicodedata
 
-# ---------------- Keypoint Heuristic Matching (from evaluate.py) ----------------
-_MONTH_MAP = {
-    "jan": "january", "feb": "february", "mar": "march", "apr": "april", "may": "may", "jun": "june",
-    "jul": "july", "aug": "august", "sep": "september", "sept": "september", "oct": "october",
-    "nov": "november", "dec": "december"
-}
+DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+MODALITIES = ("video", "text")
+_TOKEN = re.compile(r"\d+(?:\.\d+)?%?|[^\W\d_]+", re.UNICODE)
+_BOUNDARY = re.compile(r"\n+|(?<=[!?;])\s+|(?<=\.)\s+(?=[*#\"'A-Z])")
+_STOP = frozenset(
+    "a an the this that these those of in on to for by from as at with and or "
+    "is are was were be been being his her its their it they them he she which "
+    "who while when where about during into shown shows showing video".split()
+)
+_NUMBERS = dict(zip(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+    "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(),
+    map(str, range(21)),
+))
+_MONTHS = dict(zip("jan feb mar apr jun jul aug sep sept oct nov dec".split(),
+                   "january february march april june july august september september october november december".split()))
+_NEGATION = re.compile(r"\b(?:no|not|never|without)\s+(?:(?:a|an|the|wearing|using|any|really)\s+)?(\w+)", re.I)
+_CONJUNCTION = re.compile(r",\s+and\s+(?=he\b|she\b|they\b|it\b)", re.I)
+# Require lexical support even for semantically similar text.
+BLEND_THRESHOLD = 0.62
+SEMANTIC_THRESHOLD = 0.77
+MIN_RECALL = 0.24
 
-_PUNCT_RE = re.compile(r"[\p{Punct}]+", re.UNICODE) if hasattr(re, "_pattern_type") else re.compile(r"[\W_]+", re.UNICODE)
-_ORDINAL_RE = re.compile(r"\b(\d+)(st|nd|rd|th)\b")
 
-def _normalize_text(s: str) -> str:
-    if not s:
-        return ""
-    s = s.lower()
-    # 去除标点与符号(保留数字/英文/常用中文与空格) —— Python re 不支持 \p{..}，使用兼容写法
-    s = re.sub(r"[^0-9a-z\u4e00-\u9fa5\s]", " ", s)
-    # 数字序数 -> 数字
-    s = _ORDINAL_RE.sub(lambda m: m.group(1), s)
-    # 月份统一
-    def _month_replace(match: re.Match) -> str:
-        w = match.group(0)
-        return _MONTH_MAP.get(w[:3], w)
-    s = re.sub(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b", _month_replace, s)
-    # 多空格折叠
-    s = re.sub(r"\s+", " ", s).strip()
-    return s
+def _tokens(text):
+    text = unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = re.sub(r"\b(\d+)(st|nd|rd|th)\b", r"\1", text)
+    text = re.sub(r"\b(\d+(?:\.\d+)?)\s+percent\b", r"\1%", text)
+    scales = {"k": 1000, "m": 10**6, "b": 10**9, "thousand": 1000,
+              "million": 10**6, "billion": 10**9}
+    text = re.sub(r"\b(\d+(?:\.\d+)?)\s*(thousand|million|billion|[kmb])\b",
+                  lambda m: format((Decimal(m[1]) * scales[m[2]]).normalize(), "f"), text)
+    text = re.sub(r"\bmore than\s+(?:triple|three times|3 times)\b", " lowerboundthreefold ", text)
+    text = re.sub(r"\b(?:u\.s\.|u\.s\b)", " us ", text)
+    text = re.sub(r"\b(\w+)'s\b", r"\1", text)
+    text = re.sub(r"\b(filmed|on camera)\b", " camera ", text)
+    text = re.sub(r"\bindoors\b", "indoor", text)
 
-def _tokenize(s: str) -> List[str]:
-    return [t for t in s.split() if t]
+    tokens = set()
+    for token in _TOKEN.findall(text):
+        if token in _STOP:
+            continue
+        if len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "as", "us")):
+            token = token[:-1]
+        # Small prose counts are less reliable as required numeric literals.
+        if _NUMBERS.get(token, "0") not in {"0", "1", "2"}:
+            token = _NUMBERS[token]
+        tokens.add(_MONTHS.get(token, token))
+    return frozenset(tokens)
 
-def _token_sets(text: str) -> Tuple[List[str], set]:
-    norm = _normalize_text(text)
-    toks = _tokenize(norm)
-    return toks, set(toks)
 
-def _try_sentence_embedding_similarity(kp: str, answer: str) -> Optional[float]:
-    """可选：若已安装 sentence_transformers，快速计算余弦。失败返回 None。"""
-    try:
-        from sentence_transformers import SentenceTransformer  # type: ignore
-        import numpy as np  # type: ignore
-        # 优先使用 central config 中指定的 sentence-transformers 本地路径或名称
-        try:
-            from videorag._config import SENT_TRANSFORMER_MODEL_PATH
-        except Exception:
-            SENT_TRANSFORMER_MODEL_PATH = None
-        model_name = os.environ.get("KP_EMBED_MODEL", SENT_TRANSFORMER_MODEL_PATH or "all-MiniLM-L6-v2")
-        if not hasattr(_try_sentence_embedding_similarity, "_model") or getattr(_try_sentence_embedding_similarity, "_loaded_name", "") != model_name:  # type: ignore[attr-defined]
-            _try_sentence_embedding_similarity._model = SentenceTransformer(model_name)  # type: ignore[attr-defined]
-            _try_sentence_embedding_similarity._loaded_name = model_name  # type: ignore[attr-defined]
-        model = _try_sentence_embedding_similarity._model  # type: ignore[attr-defined]
-        embs = model.encode([kp, answer], normalize_embeddings=True, show_progress_bar=False)
-        return float((embs[0] * embs[1]).sum())
-    except Exception:
-        return None
+def _windows(answer):
+    answer = re.sub(r"(?m)^\s*\d+\.\s+", "", answer)
+    sentences = [part.strip() for part in _BOUNDARY.split(answer) if part.strip()]
+    for start, sentence in enumerate(sentences):
+        words = sentence.split()
+        if len(words) > 96:
+            for offset in range(0, len(words) - 32, 32):
+                yield " ".join(words[offset:offset + 96])
+        for end in range(start + 1, min(start + 6, len(sentences)) + 1):
+            window = " ".join(sentences[start:end])
+            if len(window.split()) <= 144:
+                yield window
+        yield from (part.strip() for part in re.split(r",\s+|\s+[—–]\s+", sentence)
+                    if part.strip() and part.strip() != sentence)
 
-def heuristic_match_keypoints(keypoints: Dict[str, List[str]], answer: str) -> Tuple[int, int, List[Dict[str, Any]]]:
-    """
-    依据模糊规则匹配 keypoints：
-      - 统一归一化（lower/去标点/序数化简/月名标准化）
-      - Jaccard >= 0.5 或 重叠 token 数 >= ceil(min(len(kp), len(ans)) * 0.6)
-      - 备选：若嵌入相似度 >= 0.8 视为匹配（仅在可用时）
-      - 每个 keypoint 只计一次
-      - 返回未匹配 debug 原因
-    返回: (video_matched, text_matched, debug_list)
-    """
-    ans_tokens, ans_set = _token_sets(answer)
-    ans_len = len(ans_tokens)
-    debug: List[Dict[str, Any]] = []
-    video_matched = 0
-    text_matched = 0
 
-    def _check(kp: str) -> Tuple[bool, Dict[str, Any]]:
-        kp_tokens, kp_set = _token_sets(kp)
-        if not kp_tokens:
-            return False, {"kp": kp, "reason": "empty_after_normalize"}
-        inter = kp_set & ans_set
-        union = kp_set | ans_set if ans_set else kp_set
-        jacc = (len(inter) / len(union)) if union else 0.0
-        overlap_need = int(__import__("math").ceil(min(len(kp_tokens), ans_len) * 0.6)) if (len(kp_tokens) and ans_len) else 1
-        overlap_pass = len(inter) >= overlap_need
-        matched = (jacc >= 0.5) or overlap_pass
-        emb_sim = None
-        if not matched:
-            emb_sim = _try_sentence_embedding_similarity(" ".join(kp_tokens), " ".join(ans_tokens))
-            if emb_sim is not None and emb_sim >= 0.8:
-                matched = True
-        if matched:
-            return True, {"kp": kp, "jaccard": round(jacc, 4), "overlap": len(inter), "need": overlap_need, "emb": (round(emb_sim,4) if emb_sim is not None else None)}
-        else:
-            reason = "overlap_low" if ans_len and len(kp_tokens) else "empty"  # 默认
-            len_ratio = (min(len(kp_tokens), ans_len) / max(len(kp_tokens), ans_len)) if (kp_tokens and ans_len) else 0.0
-            if len_ratio < 0.2 and ans_len and len(kp_tokens):
-                reason = "length_diff"
-            return False, {
-                "kp": kp,
-                "reason": reason,
-                "jaccard": round(jacc,4),
-                "overlap": len(inter),
-                "need": overlap_need,
-                "len_kp": len(kp_tokens),
-                "len_ans": ans_len,
-                "len_ratio": round(len_ratio,4),
-                "emb": (round(emb_sim,4) if emb_sim is not None else None)
-            }
+def _reference_numbers(tokens):
+    return {token for token in tokens if token[0].isdigit() or token == "lowerboundthreefold"}
 
-    for domain, lst in ("video", keypoints.get("video", [])), ("text", keypoints.get("text", [])):
-        for kp in lst:
-            ok, info = _check(kp)
-            if ok:
-                if domain == "video":
-                    video_matched += 1
-                else:
-                    text_matched += 1
-            else:
-                debug.append(info)
-    return video_matched, text_matched, debug
+
+class KeypointMatcher:
+    """Use one local SentenceTransformer across a batch of answers."""
+
+    def __init__(self, model_path: str | Path):
+        from sentence_transformers import SentenceTransformer
+
+        self.model = SentenceTransformer(str(model_path), device="cpu", local_files_only=True)
+
+    def match(self, keypoints: Mapping[str, Sequence[str]], answer: str) -> list[dict]:
+        """Return one ordered decision per reference, with its best candidate window."""
+        refs = [(modality, index, point) for modality in MODALITIES
+                for index, point in enumerate(keypoints.get(modality, ()))]
+        windows = list(dict.fromkeys(_windows(answer))) if answer.strip() else []
+        if not refs or not windows:
+            return [{"modality": modality, "index": index, "keypoint": point,
+                     "covered": False, "reason": "empty_answer", "candidate": None}
+                    for modality, index, point in refs]
+
+        vectors = self.model.encode(list(chain((point for _, _, point in refs), windows)),
+                                    batch_size=32, normalize_embeddings=True,
+                                    show_progress_bar=False)
+        similarities = vectors[:len(refs)] @ vectors[len(refs):].T
+        window_tokens = [_tokens(window) for window in windows]
+        decisions = []
+        for (modality, index, point), cosines in zip(refs, similarities):
+            tokens = _tokens(point)
+            numbers = _reference_numbers(tokens)
+            components = [_tokens(part) for part in _CONJUNCTION.split(point)]
+            negated_terms = set().union(*(_tokens(term) for term in _NEGATION.findall(point)))
+            best = None
+            for window, found, cosine in zip(windows, window_tokens, cosines):
+                cosine = float(cosine)
+                recall = len(tokens & found) / len(tokens) if tokens else 0.0
+                blend = 0.48 * recall + 0.52 * cosine
+                reason = "insufficient_similarity"
+                if numbers - found:
+                    reason = "missing_reference_number"
+                elif any((_tokens(term) & tokens) - negated_terms for term in _NEGATION.findall(window)):
+                    reason = "possible_negation"
+                elif len(components) > 1 and any(
+                    not part or len(part & found) / len(part) < 0.32 for part in components
+                ):
+                    reason = "missing_compound_component"
+                elif (recall == 1 and (cosine >= 0.35 or len(tokens) <= 2)
+                      or blend >= BLEND_THRESHOLD and recall >= 0.4
+                      or cosine >= SEMANTIC_THRESHOLD and recall >= MIN_RECALL
+                      or numbers and cosine >= 0.73 and recall >= 0.35
+                      or 5 <= len(tokens) <= 8 and recall >= 0.57 and cosine >= 0.52
+                      or len(components) > 1 and cosine >= 0.75 and recall >= 0.44):
+                    reason = "matched"
+                rank = (reason == "matched", blend)
+                if best is None or rank > best[0]:
+                    best = (rank, {"candidate": window, "token_recall": round(recall, 4),
+                                   "cosine": round(cosine, 4), "blend": round(blend, 4),
+                                   "covered": reason == "matched", "reason": reason})
+            decisions.append({"modality": modality, "index": index, "keypoint": point, **best[1]})
+        return decisions
+
+
+@lru_cache(maxsize=1)
+def load_matcher(model_path):
+    return KeypointMatcher(model_path)
+
+
+def heuristic_match_keypoints(keypoints, answer, *, matcher=None):
+    """Return (video_covered, text_covered, missed) for legacy scorer callers."""
+    if matcher is None:
+        matcher = load_matcher(os.environ.get("CFVBENCH_EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL)
+    decisions = matcher.match(keypoints, answer)
+    video, text = (sum(d["covered"] for d in decisions if d["modality"] == modality)
+                   for modality in MODALITIES)
+    missed = [{"kp": d["keypoint"], **d} for d in decisions if not d["covered"]]
+    return video, text, missed

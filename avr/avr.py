@@ -946,19 +946,7 @@ async def batch_main():
                                     kp = normalize_keypoints(raw_kp, gt_path)
                                     gt_answer = str(matched.get('answer', ''))
                                     metrics = evaluate_one(question, kp, clean_ans, gt_answer)
-                                    # 将评估结果并入记录
-                                    rec.update({
-                                        "covered_video_keypoints": int(metrics.get("covered_video_keypoints", 0)),
-                                        "covered_text_keypoints": int(metrics.get("covered_text_keypoints", 0)),
-                                        "gt_video_n": int(metrics.get("gt_video_n", 0)),
-                                        "gt_text_n": int(metrics.get("gt_text_n", 0)),
-                                        "total_claimed_keypoints": int(metrics.get("total_claimed_keypoints", 0)),
-                                        "likert_score": int(metrics.get("likert_score", 0)),
-                                        "likert_subscores": metrics.get("likert_subscores", {}),
-                                        "rouge_l_f": (round(metrics.get("rouge_l_f"), 6) if isinstance(metrics.get("rouge_l_f"), float) else None),
-                                        "st_cosine_score": (round(metrics.get("st_cosine_score"), 6) if isinstance(metrics.get("st_cosine_score"), float) else None),
-                                        "eval_reasoning": metrics.get("eval_reasoning", ""),
-                                    })
+                                    rec.update(metrics)
                                 else:
                                     print(f"[Eval] GT question not found in {gt_path}: '{question[:60]}'")
                             except Exception as _e:
